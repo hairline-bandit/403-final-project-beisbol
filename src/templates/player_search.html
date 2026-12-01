@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>Player Search</title>
+    </head>
+    <body>
+        {% with messages = get_flashed_messages() %}
+            {% if messages %}
+                <ul class="flashes">{% for message in messages %}<li>{{ message }}</li>{% endfor %}</ul>
+            {% endif %}
+        {% endwith %}
+        {% if found is none %}
+            <div class="center-text">
+                <h1>Search for a player:</h1>
+                <form method="post">
+                    <input type="text" id="search_term" name="search_term" required autocomplete="off">
+                    <button type="submit">Search</button>
+                </form>
+            </div>
+        {% else %}
+            {% for mlb_id in found %}
+                <p>{{ found[mlb_id] }}</p><a href="{{ url_for('player_stats_lookup', mlb_id=mlb_id) }}">View stats</a>
+            {% endfor %}
+        {% endif %}
+    </body>
+    <style>
+        .center-text {
+            text-align:center;
+        }
+    </style>
+</html>

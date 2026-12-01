@@ -9,7 +9,7 @@ import os
 app = Flask(__name__)
 
 load_dotenv()
-app.secret_key = os.getenv("SECRET_KEY") # secret key to sign session
+app.secret_key = os.getenv("SECRET_KEY") # secret key to sign sessions
 usern = os.getenv("USERN")
 url = os.getenv("URL")
 pas = os.getenv("PASS")
