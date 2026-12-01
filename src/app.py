@@ -58,14 +58,18 @@ def index():
 def players_lookup(): # finds the player, once found the page will include a link to other methods (stats per year/career)
     if request.method == "POST":
         search_term = request.form["search_term"]
-        mlb_ids = [] # find the mlb_id from search term with a call to the db
-        names = [] # the name of the player (if found)
-        if len(mlb_ids) == 0: # if the player isn't found
+        out = {} # mlb_id:name
+        db = get_db()
+        db.execute("SELECT name_common, mlb_id FROM batting WHERE name_common ILIKE '\%%s\%'", (search_term,))
+        result = db.fetchall()
+        for i in result:
+            out[i[1]] = i[0]
+        if len(out) == 0: # if the player isn't found
             flash("Player not found")
             return redirect(url_for("players_lookup"))
-        return render_template("player_search.html", found=names, mlb_id=mlb_ids) # will render each player found by the search including a link to view their stats
+        return render_template("player_search.html", found=out) # will render each player found by the search including a link to view their stats
     else:
-        return render_template("player_search.html", found=None, mlb_id=None)
+        return render_template("player_search.html", found=None)
 
 @app.route("/players/stats/lookup/<mlb_id>")
 def player_stats_lookup(mlb_id): 
@@ -118,7 +122,7 @@ def team_roster_view(team_id, year):
 @app.route("/teams/roster/builder", methods=["GET", "POST"])
 def team_roster_builder():
     if "roster_builder" not in session:
-        session["roster_builder"] = {} # key = position, value = "mlb_id+player name+year"
+        session["roster_builder"] = {} # key = position, value = [mlb_id,player name,year]
 
     if request.method == "POST":
         search_term = request.form["search_term"] # player's name
@@ -126,11 +130,17 @@ def team_roster_builder():
         position = request.form["position"] # position we're trying to put them in
         mlb_id = None
         player_name = None
-        # try to find the player for the year (if multiple players w/ same name exist for year, select the one with the highest war)
+        db = get_db()
+        db.execute("SELECT name_common, mlb_id, war FROM batting WHERE name_common ILIKE '\%%s\%' AND year_id = %s ORDER BY war DESC", (search_term, int(year)))
+        res = db.fetchone()
+        if res is not None:
+            mlb_id = res[1]
+            player_name = res[0]
         if mlb_id == None:
             flash("Player not found.")
             return redirect(url_for("team_roster_builder"))
-        session["roster_builder"][position] = mlb_id + player_name + year
+        session["roster_builder"][position] = [mlb_id, player_name, year]
+        flash("Successfully added player!")
         return redirect(url_for("team_roster_builder"))
     else:
         return render_template("team_builder.html", roster=session["roster_builder"])
