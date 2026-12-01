@@ -1,12 +1,122 @@
-from flask import Flask, render_template, request, flash, redirect, url_for
+from flask import Flask, render_template, request, flash, redirect, url_for, Response, session
+import io
+from matplotlib.figure import Figure
 import pg8000
+import base64
 from dotenv import load_dotenv
 import os
 
 app = Flask(__name__)
 
 load_dotenv()
-
+# .env obviously not included in the git repo, make a .env within your local repo with URL="db url" (replace db url with the postgres url)
+# USERN="your mines username" (e.g. ethan_miles)
+# PASS="your mines account password" .env is stored locally so it's okay that these are included in this file, just MAKE SURE THAT .env is in .gitignore
 db_url = os.getenv("URL")
 db_usern = os.getenv("USERN")
 db_pass = os.getenv("PASS")
+app.secret_key = os.getenv("SECRET_KEY") # secret key to sign session
+
+def plot_stat(mlb_id, statname): # this method makes an image, base64 encodes it, and returns the ascii
+    # needs to get the stats for the given statname for the player with mlb_id per year they played
+    # also needs to get the stats for average mlb player per corresponding year (get all other players and avg their stat)
+    # plot these using matplotlib->Figure, create the image, base64 encode it, and return it
+    pass
+
+@app.route("/")
+def index():
+    return render_template("index.html")
+
+@app.route("/players")
+def players_viewall(): # lists every player in the database by name
+    player_names = [] # will store every player's name (including if players have the same name, but diff mlb_id)
+    return render_template("players_viewall.html", names=player_names)
+
+@app.route("/players/search", methods=["GET", "POST"])
+def players_lookup(): # finds the player, once found the page will include a link to other methods (stats per year/career)
+    if request.method == "POST":
+        search_term = request.form["search_term"]
+        mlb_ids = [] # find the mlb_id from search term with a call to the db
+        names = [] # the name of the player (if found)
+        if len(mlb_ids) == 0: # if the player isn't found
+            flash("Player not found")
+            return redirect(url_for("players_lookup"))
+        return render_template("player_search.html", found=names, mlb_id=mlb_ids) # will render each player found by the search including a link to view their stats
+    else:
+        return render_template("player_search.html", found=None, mlb_id=None)
+
+@app.route("/players/stats/lookup/<mlb_id>")
+def player_stats_lookup(mlb_id): 
+    stats = {} # dictionary with stat name as key and corresponding number as value, a name and year will also need to be included, along with a career (found by collating all years' stats)
+    # will include a link (per year or for career) to find the most similar player
+    # also include a link to visualize stats versus avg mlb player
+    return render_template("player_stats.html", stats=stats)
+
+@app.route("/players/stats/compare/<mlb_id>+<year>")
+def player_stats_compare(mlb_id, year): # this method allows the user to find the most similar player for a given year or season
+    stats_original = {} # will include data same as above method (for most original player)
+    stats_similar = {} # same as other dict but for the similar player
+    return render_template("player_compare.html", stats_original=stats_original, stats_similar=stats_similar) # include link to view stats for career of similar player
+
+@app.route("/players/stats/visualize/<mlb_id>+<stat_name>", methods=["GET", "POST"])
+def player_stats_visualize(mlb_id, statname):
+    if request.method == "POST":
+        stat_name = request.form["stat_name"]
+        return redirect(url_for("player_stats_visualize", mlb_id=mlb_id, statname=stat_name))
+    else:
+        if statname == "none":
+            # serve html page with the stat selection
+            return render_template("player_visualize.html", img=None, mlb_id=mlb_id, statname=None)
+        else:
+            # serve html page with the graph
+            img = plot_stat(mlb_id, statname)
+            return render_template("player_visualize.html", img=img, mlb_id=mlb_id, statname=statname)
+
+@app.route("/teams/roster/search", methods=["GET", "POST"])
+def team_roster_search():
+    if request.method == "POST":
+        team_id = request.form["team_search_term"]
+        year = request.form["year_search_term"]
+        found_team_id = None # the real team_id, None if not found for given year
+        # try to find the team for the given year
+        if found_team_id == None:
+            flash("Team not found, please check your search terms")
+            return redirect(url_for("team_roster_search"))
+        return redirect(url_for("team_roster_view", team_id=found_team_id, year=year))
+    else:
+        return render_template("team_search.html")
+
+@app.route("/teams/roster/view/<team_id>+<year>")
+def team_roster_view(team_id, year):
+    players = {} # mlb_id:name
+    # find all the players on that team for the given year
+    # include link to simulate against a different team (using only the 9 highest war from the team in the year (the best players))
+    return render_template("team_view.html", roster=players)
+
+@app.route("/teams/roster/builder", methods=["GET", "POST"])
+def team_roster_builder():
+    if "roster_builder" not in session:
+        session["roster_builder"] = {} # key = position, value = "mlb_id+player name+year"
+
+    if request.method == "POST":
+        search_term = request.form["search_term"] # player's name
+        year = request.form["year"] # year they played
+        position = request.form["position"] # position we're trying to put them in
+        mlb_id = None
+        player_name = None
+        # try to find the player for the year (if multiple players w/ same name exist for year, select the one with the highest war)
+        if mlb_id == None:
+            flash("Player not found.")
+            return redirect(url_for("team_roster_builder"))
+        session["roster_builder"][position] = mlb_id + player_name + year
+        return redirect(url_for("team_roster_builder"))
+    else:
+        return render_template("team_builder.html", roster=session["roster_builder"])
+
+@app.route("/teams/roster/builder/clear")
+def team_builder_clear():
+    session["roster_builder"] = {}
+    flash("Successfully cleared.")
+    return redirect(url_for("team_roster_builder"))
+
+# TODO: add skeleton method for simulating teams playing eachother (works for either custom roster or 2 real teams)
