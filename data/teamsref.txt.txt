@@ -1,4 +1,4 @@
-﻿Franchise ID,Team ID,Full Team Name,First Year,Last Year
+﻿Franchise_ID,Team_ID,Name,First_Year,Last_Year
 AB2,AB2,Indianapolis ABCs,1931,1932,
 AB2,ID,Indianapolis ABCs/Detroit Stars,1933,1933,
 ABC,ABC,Indianapolis ABCs,1920,1926,
