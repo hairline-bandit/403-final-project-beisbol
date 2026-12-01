@@ -1,4 +1,4 @@
-from flask import Flask, render_template, request, flash, redirect, url_for, Response, session
+from flask import Flask, render_template, request, flash, redirect, url_for, Response, session, g
 import io
 from matplotlib.figure import Figure
 import pg8000
@@ -9,13 +9,40 @@ import os
 app = Flask(__name__)
 
 load_dotenv()
-# .env obviously not included in the git repo, make a .env within your local repo with URL="db url" (replace db url with the postgres url)
-# USERN="your mines username" (e.g. ethan_miles)
-# PASS="your mines account password" .env is stored locally so it's okay that these are included in this file, just MAKE SURE THAT .env is in .gitignore
-db_url = os.getenv("URL")
-db_usern = os.getenv("USERN")
-db_pass = os.getenv("PASS")
 app.secret_key = os.getenv("SECRET_KEY") # secret key to sign session
+usern = os.getenv("USERN")
+url = os.getenv("URL")
+pas = os.getenv("PASS")
+schema = "group20"
+
+DB = None
+
+def login_db():
+    global DB, pas
+    if DB is not None:
+        DB.close()
+        DB = None
+    conn_info = {"user": usern, "password": pas, "host": url, "database": "csci403"}
+    try:
+        DB = pg8000.connect(**conn_info)
+        del conn_info
+        del pas
+    except BaseException as e:
+        DB = None
+        return False, str(e)
+    stmt = "SELECT set_config('search_path', %s, false)"
+    try:
+        with DB.cursor() as cursor:
+            cursor.execute(stmt, [schema])
+    except BaseException as e:
+        return False, str(e)
+
+    return True, None
+
+def get_db():
+    return DB.cursor()
+
+login_db()
 
 def plot_stat(mlb_id, statname): # this method makes an image, base64 encodes it, and returns the ascii
     # needs to get the stats for the given statname for the player with mlb_id per year they played
@@ -26,11 +53,6 @@ def plot_stat(mlb_id, statname): # this method makes an image, base64 encodes it
 @app.route("/")
 def index():
     return render_template("index.html")
-
-@app.route("/players")
-def players_viewall(): # lists every player in the database by name
-    player_names = [] # will store every player's name (including if players have the same name, but diff mlb_id)
-    return render_template("players_viewall.html", names=player_names)
 
 @app.route("/players/search", methods=["GET", "POST"])
 def players_lookup(): # finds the player, once found the page will include a link to other methods (stats per year/career)
