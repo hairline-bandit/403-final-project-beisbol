@@ -74,6 +74,14 @@ def players_lookup(): # finds the player, once found the page will include a lin
 @app.route("/players/stats/lookup/<mlb_id>")
 def player_stats_lookup(mlb_id): 
     stats = {} # dictionary with stat name as key and corresponding number as value, a name and year will also need to be included, along with a career (found by collating all years' stats)
+    db = get_db()
+    db.execute("SELECT name_common, mlb_id, year_id,PA,G,Inn,runs_bat,runs_br,runs_dp,runs_field,runs_infield,runs_outfield,runs_catcher,runs_good_plays,runs_defense,runs_position,runs_position_p,runs_replacement,runs_above_rep,runs_above_avg,runs_above_avg_off,runs_above_avg_def,WAA,WAA_off,WAA_def,WAR,WAR_def,WAR_off,WAR_rep,teamRpG,oppRpG,oppRpPA_rep,oppRpG_rep,pyth_exponent,pyth_exponent_rep,waa_win_perc,waa_win_perc_off,waa_win_perc_def,waa_win_perc_rep,OPS_plus,TOB_lg,TB_lg" \
+        "FROM batting WHERE mlb_id = %s", (mlb_id,))
+    result = db.fetchall()
+    db.execute("SELECT name_common, mlb_id, year_id, ADD(PA), ADD(G), ADD(Inn), AVG(runs_bat), AVG(runs_br), AVG(runs_dp), AVG(runs_field), AVG(runs_infield), AVG(runs_outfield), AVG(runs_catcher), AVG(runs_good_plays), AVG(runs_defense), AVG(runs_position), AVG(runs_position_p), AVG(runs_replacement), AVG(runs_above_rep), AVG(runs_above_avg), AVG(runs_above_avg_off), AVG(runs_above_avg_def), AVG(WAA), AVG(WAA_off), AVG(WAA_def), AVG(WAR, AVG(WAR_def), AVG(WAR_off), AVG(WAR_rep), AVG(teamRpG), AVG(oppRpG), AVG(oppRpPA_rep), AVG(oppRpG_rep), AVG(pyth_exponent), AVG(pyth_exponent_rep), AVG(waa_win_perc), AVG(waa_win_perc_off), AVG(waa_win_perc_def), AVG(waa_win_perc_rep), AVG(OPS_plus), AVG(TOB_lg), AVG(TB_lg)", (search_term,))
+    result = db.fetchall()
+    for i in result:
+        out[i[1]] = i[0]
     # will include a link (per year or for career) to find the most similar player
     # also include a link to visualize stats versus avg mlb player
     return render_template("player_stats.html", stats=stats)
