@@ -120,3 +120,7 @@ def team_builder_clear():
     return redirect(url_for("team_roster_builder"))
 
 # TODO: add skeleton method for simulating teams playing eachother (works for either custom roster or 2 real teams)
+
+
+if __name__ == "__main__":
+    app.run()
