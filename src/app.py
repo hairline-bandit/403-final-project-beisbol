@@ -17,6 +17,9 @@ schema = "group20"
 
 DB = None
 
+ALL_STATS_BATTING_YEAR = ["name_common", "mlb_id", "year_id", "team_id", "pa", "g", "inn", "runs_bat", "runs_br", "runs_dp", "runs_field", "runs_infield", "runs_outfield", "runs_catcher", "runs_good_plays", "runs_defense", "runs_position", "runs_position_p", "runs_replacement", "runs_above_rep", "runs_above_avg", "runs_above_avg_off", "runs_above_avg_def", "waa", "waa_off", "waa_def", "war", "war_def", "war_off", "war_rep", "teamrpg", "opprpg", "opprppa_rep", "opprpg_rep", "pyth_exponent", "pyth_exponent_rep", "waa_win_perc", "waa_win_perc_off", "waa_win_perc_def", "waa_win_perc_rep", "ops_plus", "tob_lg", "tb_lg"]
+ALL_STATS_PITCHING_YEAR = ["name_common","mlb_id","year_id","team_id","g","gs","ipouts","ipouts_start","ipouts_relief","ra","xra","xra_sprp_adj","xra_extras_adj","xra_def_pitcher","ppf","ppf_custom","xra_final","bip","bip_perc","rs_def_total","runs_above_avg","runs_above_avg_adj","runs_above_rep","rpo_replacement","gr_leverage_index_avg","war","teamrpg","opprpg","pyth_exponent","waa_win_perc","waa","waa_adj","opprpg_rep","pyth_exponent_rep","waa_win_perc_rep","war_rep","era_plus","er_lg"]
+
 def login_db():
     global DB, pas
     if DB is not None:
@@ -42,8 +45,6 @@ def login_db():
 def get_db():
     return DB.cursor()
 
-login_db()
-
 def plot_stat(mlb_id, statname): # this method makes an image, base64 encodes it, and returns the ascii
     # needs to get the stats for the given statname for the player with mlb_id per year they played
     # also needs to get the stats for average mlb player per corresponding year (get all other players and avg their stat)
@@ -60,9 +61,13 @@ def players_lookup(): # finds the player, once found the page will include a lin
         search_term = request.form["search_term"]
         out = {} # mlb_id:name
         db = get_db()
-        db.execute("SELECT name_common, mlb_id FROM batting WHERE name_common ILIKE '\%%s\%'", (search_term,))
-        result = db.fetchall()
-        for i in result:
+        db.execute("SELECT DISTINCT name_common, mlb_id FROM batting WHERE name_common ILIKE %s AND pitcher = FALSE", (f"%{search_term}%",))
+        result1 = db.fetchall()
+        db.execute("SELECT DISTINCT name_common, mlb_id FROM pitching WHERE name_common ILIKE %s", (f"%{search_term}%",))
+        result2 = db.fetchall()
+        for i in result1:
+            out[i[1]] = i[0]
+        for i in result2:
             out[i[1]] = i[0]
         if len(out) == 0: # if the player isn't found
             flash("Player not found")
@@ -73,13 +78,25 @@ def players_lookup(): # finds the player, once found the page will include a lin
 
 @app.route("/players/stats/lookup/<mlb_id>")
 def player_stats_lookup(mlb_id): 
-    stats = {} # dictionary with stat name as key and corresponding number as value, a name and year will also need to be included, along with a career (found by collating all years' stats)
+    stats = [] # dictionary with stat name as key and corresponding number as value, a name and year will also need to be included, along with a career (found by collating all years' stats)
     db = get_db()
-    db.execute("SELECT name_common, mlb_id, year_id,PA,G,Inn,runs_bat,runs_br,runs_dp,runs_field,runs_infield,runs_outfield,runs_catcher,runs_good_plays,runs_defense,runs_position,runs_position_p,runs_replacement,runs_above_rep,runs_above_avg,runs_above_avg_off,runs_above_avg_def,WAA,WAA_off,WAA_def,WAR,WAR_def,WAR_off,WAR_rep,teamRpG,oppRpG,oppRpPA_rep,oppRpG_rep,pyth_exponent,pyth_exponent_rep,waa_win_perc,waa_win_perc_off,waa_win_perc_def,waa_win_perc_rep,OPS_plus,TOB_lg,TB_lg" \
-        "FROM batting WHERE mlb_id = %s", (mlb_id,))
-    result = db.fetchall()
-    db.execute("SELECT name_common, mlb_id, year_id, ADD(PA), ADD(G), ADD(Inn), AVG(runs_bat), AVG(runs_br), AVG(runs_dp), AVG(runs_field), AVG(runs_infield), AVG(runs_outfield), AVG(runs_catcher), AVG(runs_good_plays), AVG(runs_defense), AVG(runs_position), AVG(runs_position_p), AVG(runs_replacement), AVG(runs_above_rep), AVG(runs_above_avg), AVG(runs_above_avg_off), AVG(runs_above_avg_def), AVG(WAA), AVG(WAA_off), AVG(WAA_def), AVG(WAR, AVG(WAR_def), AVG(WAR_off), AVG(WAR_rep), AVG(teamRpG), AVG(oppRpG), AVG(oppRpPA_rep), AVG(oppRpG_rep), AVG(pyth_exponent), AVG(pyth_exponent_rep), AVG(waa_win_perc), AVG(waa_win_perc_off), AVG(waa_win_perc_def), AVG(waa_win_perc_rep), AVG(OPS_plus), AVG(TOB_lg), AVG(TB_lg) FROM batting WHERE mlb_id = %s", (mlb_id,))
-    result_career = db.fetchall()
+    db.execute("SELECT pitcher FROM batting WHERE mlb_id = %s", (int(mlb_id),))
+    res = db.fetchone()
+    result = None
+    if res != None and not res[0]:
+        db.execute("SELECT name_common, mlb_id, year_id, team_id, pa,g,inn,runs_bat,runs_br,runs_dp,runs_field,runs_infield,runs_outfield,runs_catcher,runs_good_plays,runs_defense,runs_position,runs_position_p,runs_replacement,runs_above_rep,runs_above_avg,runs_above_avg_off,runs_above_avg_def,waa,waa_off,waa_def,war,war_def,war_off,war_rep,teamrpg,opprpg,opprppa_rep,opprpg_rep,pyth_exponent,pyth_exponent_rep,waa_win_perc,waa_win_perc_off,waa_win_perc_def,waa_win_perc_rep,ops_plus,tob_lg,tb_lg FROM batting WHERE mlb_id = %s", (mlb_id,))
+        result = db.fetchall()
+        for i in range(len(result)):
+            stats.append({})
+            for j in range(len(ALL_STATS_BATTING_YEAR)):
+                stats[i][ALL_STATS_BATTING_YEAR[j]] = result[i][j]
+    else:
+        db.execute("SELECT name_common,mlb_id,year_id,team_id,g,gs,ipouts,ipouts_start,ipouts_relief,ra,xra,xra_sprp_adj,xra_extras_adj,xra_def_pitcher,ppf,ppf_custom,xra_final,bip,bip_perc,rs_def_total,runs_above_avg,runs_above_avg_adj,runs_above_rep,rpo_replacement,gr_leverage_index_avg,war,teamrpg,opprpg,pyth_exponent,waa_win_perc,waa,waa_adj,opprpg_rep,pyth_exponent_rep,waa_win_perc_rep,war_rep,era_plus,er_lg FROM pitching WHERE mlb_id = %s", (mlb_id,))
+        result = db.fetchall()
+        for i in range(len(result)):
+            stats.append({})
+            for j in range(len(ALL_STATS_PITCHING_YEAR)):
+                stats[i][ALL_STATS_PITCHING_YEAR[j]] = result[i][j]
     # will include a link (per year or for career) to find the most similar player
     # also include a link to visualize stats versus avg mlb player
     return render_template("player_stats.html", stats=stats)
@@ -146,7 +163,7 @@ def team_roster_builder():
             flash("Player not found.")
             return redirect(url_for("team_roster_builder"))
         session["roster_builder"][position] = [mlb_id, player_name, year]
-        flash("Successfully added player!")
+        flash("Successfully SUMed player!")
         return redirect(url_for("team_roster_builder"))
     else:
         return render_template("team_builder.html", roster=session["roster_builder"])
@@ -157,8 +174,9 @@ def team_builder_clear():
     flash("Successfully cleared.")
     return redirect(url_for("team_roster_builder"))
 
-# TODO: add skeleton method for simulating teams playing eachother (works for either custom roster or 2 real teams)
+# TODO: SUM skeleton method for simulating teams playing eachother (works for either custom roster or 2 real teams)
 
 
 if __name__ == "__main__":
+    login_db()
     app.run()
