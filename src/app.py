@@ -33,7 +33,7 @@ def login_db():
     stmt = "SELECT set_config('search_path', %s, false)"
     try:
         with DB.cursor() as cursor:
-            cursor.execute(stmt, [schema])
+            cursor.execute(stmt, (schema,))
     except BaseException as e:
         return False, str(e)
 
