@@ -19,6 +19,7 @@ DB = None
 
 ALL_STATS_BATTING_YEAR = ["name_common", "mlb_id", "year_id", "team_id", "pa", "g", "inn", "runs_bat", "runs_br", "runs_dp", "runs_field", "runs_infield", "runs_outfield", "runs_catcher", "runs_good_plays", "runs_defense", "runs_position", "runs_position_p", "runs_replacement", "runs_above_rep", "runs_above_avg", "runs_above_avg_off", "runs_above_avg_def", "waa", "waa_off", "waa_def", "war", "war_def", "war_off", "war_rep", "teamrpg", "opprpg", "opprppa_rep", "opprpg_rep", "pyth_exponent", "pyth_exponent_rep", "waa_win_perc", "waa_win_perc_off", "waa_win_perc_def", "waa_win_perc_rep", "ops_plus", "tob_lg", "tb_lg"]
 ALL_STATS_PITCHING_YEAR = ["name_common","mlb_id","year_id","team_id","g","gs","ipouts","ipouts_start","ipouts_relief","ra","xra","xra_sprp_adj","xra_extras_adj","xra_def_pitcher","ppf","ppf_custom","xra_final","bip","bip_perc","rs_def_total","runs_above_avg","runs_above_avg_adj","runs_above_rep","rpo_replacement","gr_leverage_index_avg","war","teamrpg","opprpg","pyth_exponent","waa_win_perc","waa","waa_adj","opprpg_rep","pyth_exponent_rep","waa_win_perc_rep","war_rep","era_plus","er_lg"]
+ROSTER_BUILDER_ALL_POS = ["P", "DH", "C", "1B", "2B", "3B", "SS", "LF", "CF", "RF"]
 
 def login_db():
     global DB, pas
@@ -145,33 +146,55 @@ def team_roster_view(team_id, year):
 @app.route("/teams/roster/builder", methods=["GET", "POST"])
 def team_roster_builder():
     if "roster_builder" not in session:
-        session["roster_builder"] = {} # key = position, value = [mlb_id,player name,year]
-
+        session["roster_builder"] = {"team_vals": None} # key = position, value = [mlb_id,player name,year] or key = "team_vals", value = [team_name, team_id]
+        for i in ROSTER_BUILDER_ALL_POS:
+            session["roster_builder"][i] = None
     if request.method == "POST":
         search_term = request.form["search_term"] # player's name
         year = request.form["year"] # year they played
         position = request.form["position"] # position we're trying to put them in
+        print(search_term)
+        print(year)
+        print(position)
+        team_name = request.form["team_name"]
+        team_id = request.form["team_id"]
         mlb_id = None
         player_name = None
         db = get_db()
-        db.execute("SELECT name_common, mlb_id, war FROM batting WHERE name_common ILIKE '\%%s\%' AND year_id = %s ORDER BY war DESC", (search_term, int(year)))
-        res = db.fetchone()
-        if res is not None:
-            mlb_id = res[1]
-            player_name = res[0]
+        if session["roster_builder"]["team_vals"] == None:
+            db.execute("SELECT * FROM team_reference WHERE team_id = %s OR name = %s", (team_id, team_name))
+            res = db.fetchall()
+            if res or len(res) > 0:
+                flash("Team name or ID already taken.")
+                return redirect(url_for("team_roster_builder"))
+            db.execute("INSERT INTO team_reference (franchise_id, team_id, name, first_year, last_year) VALUES (%s, %s, %s, %s, %s)", (team_id, team_id, team_name, 2026, 2026))
+            session["roster_builder"]["team_vals"] = [team_name, team_id]
+        if position != "P":
+            db.execute("SELECT name_common, mlb_id, war FROM batting WHERE name_common ILIKE %s AND year_id = %s ORDER BY war DESC", (f"%{search_term}%", int(year)))
+        else:
+            db.execute("SELECT name_common, mlb_id, war FROM pitching WHERE name_common ILIKE %s AND year_id = %s ORDER BY war DESC", (f"%{search_term}%", int(year)))
+        res = db.fetchall()
+        if res is not None and len(res) > 0:
+            mlb_id = res[0][1]
+            player_name = res[0][0]
         if mlb_id == None:
             flash("Player not found.")
             return redirect(url_for("team_roster_builder"))
         session["roster_builder"][position] = [mlb_id, player_name, year]
-        flash("Successfully SUMed player!")
+        flash("Successfully added player!")
         return redirect(url_for("team_roster_builder"))
     else:
-        return render_template("team_builder.html", roster=session["roster_builder"])
+        return render_template("team_builder.html", roster=session["roster_builder"], not_complete=any([i is None for i in session["roster_builder"].values()]), started=any([i is not None for i in session["roster_builder"].values()]))
 
 @app.route("/teams/roster/builder/clear")
 def team_builder_clear():
-    session["roster_builder"] = {}
-    flash("Successfully cleared.")
+    if session["roster_builder"]["team_vals"] != None and session["roster_builder"]["team_vals"][1] != None:
+        db = get_db()
+        db.execute("DELETE FROM team_reference WHERE team_id = %s", (session["roster_builder"]["team_vals"][1],))
+    session["roster_builder"] = {"team_vals": None}
+    for i in ROSTER_BUILDER_ALL_POS:
+        session["roster_builder"][i] = None
+    flash("Successfully cleared")
     return redirect(url_for("team_roster_builder"))
 
 # TODO: SUM skeleton method for simulating teams playing eachother (works for either custom roster or 2 real teams)

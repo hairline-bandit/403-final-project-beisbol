@@ -3,7 +3,7 @@
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
-        <title>Player Search</title>
+        <title>Player Stats</title>
     </head>
     <body>
         {% with messages = get_flashed_messages() %}
@@ -11,7 +11,26 @@
                 <ul class="flashes">{% for message in messages %}<li>{{ message }}</li>{% endfor %}</ul>
             {% endif %}
         {% endwith %}
-        <p>{{ stats }}</p>
+        <h1>Yearly Stats for {{ stats[0]["name_common"] }}:</h1>
+        <table>
+            <thead>
+                <tr>
+                    {% for stat_name in stats[0] %}
+                        <th>{{ stat_name }}</th>
+                    {% endfor %}
+                </tr>
+            </thead>
+            <tbody>
+                {% for stat in stats %}
+                    <tr>
+                        {% for stat_name in stat %}
+                            <td>{{ stat[stat_name] }}</td>
+                        {% endfor %}
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        <a href="{{ url_for('players_lookup') }}">Search for a different player</a>
     </body>
     <style>
         .center-text {

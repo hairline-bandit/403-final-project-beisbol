@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>Team Builder</title>
+    </head>
+    <body>
+        <form method="post">
+        {% with messages = get_flashed_messages() %}
+            {% if messages %}
+                <ul class="flashes">{% for message in messages %}<li>{{ message }}</li>{% endfor %}</ul>
+            {% endif %}
+        {% endwith %}
+        <h1>Roster Builder</h1>
+        {% if not_complete %}
+            <h1>Search for a player to add and name your team!</h1>
+                <label>Player name: <input type="text" id="search_term" name="search_term" required autocomplete="off"></label>
+                <label>Year: <input type="text" id="year" name="year" required autocomplete="off"></label>
+                <label>Position: 
+                    <select name="position" id="position">
+                        {% for i in roster %}
+                            {% if i != "team_vals" and roster[i] == None %}
+                                <option value="{{ i }}">{{ i }}</option>
+                            {% endif %}
+                        {% endfor %}
+                    </select>
+                </label>
+            {% if roster["team_vals"] == None %}
+                <h1>Name your team!</h1>
+                    <label>Team name: <input type="text" id="team_name" name="team_name" required autocomplete="off"></label>
+                    <label>Team ID (Like NYY for the Yankees): <input type="text" id="team_id" name="team_id" required autocomplete="off"></label>
+            {% else %}
+                <input type="hidden" id="team_name" name="team_name" value="{{ roster['team_vals'][0] }}">
+                <input type="hidden" id="team_id" name="team_id" value="{{ roster['team_vals'][1] }}">
+            {% endif %}
+        {% endif %}
+        {% if started %}
+            <h1>Your team so far</h1>
+            {% if roster["team_vals"] != None %}
+                <p>Team name: {{ roster["team_vals"][0] }}</p>
+                <p>Team ID: {{ roster["team_vals"][1] }}</p>
+            {% endif %}
+            {% for i in roster %}
+                {% if i != "team_vals" and roster[i] != None %}
+                    <p>{{ i }}: {{ roster[i][1] }} ({{ roster[i][2] }})</p>
+                {% endif %}
+            {% endfor %}
+        {% endif %}
+        <button type="submit">Submit</button>
+        </form>
+        <a href="{{ url_for('team_builder_clear') }}">Reset team builder</a>
+    </body>
+    <style>
+        .center-text {
+            text-align:center;
+        }
+    </style>
+</html>
