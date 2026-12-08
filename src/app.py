@@ -129,6 +129,8 @@ def team_roster_search():
         year = request.form["year_search_term"]
         found_team_id = None # the real team_id, None if not found for given year
         # try to find the team for the given year
+        db = get_db()
+        db.execute("SELECT team_id, Name FROM team_reference WHERE Team_id = %s AND %s BETWEEN(First_Year, Last_Year); ", (team_id, year))
         if found_team_id == None:
             flash("Team not found, please check your search terms")
             return redirect(url_for("team_roster_search"))
@@ -141,6 +143,9 @@ def team_roster_view(team_id, year):
     players = {} # mlb_id:name
     # find all the players on that team for the given year
     # include link to simulate against a different team (using only the 9 highest war from the team in the year (the best players))
+    db = get_db()
+    db.execute("Select b.name_common, b.mlb_ID, p.name_common, p.mlb_ID, t.Team_ID FROM teamsref t JOIN batters b ON t.Team_ID = b.team_ID" \
+    "JOIN pitchers p ON t.Team_ID = b.team_ID WHERE t.Team_ID = %s AND %s BETWEEN(First_Year, Last_Year)", (team_id, year))
     return render_template("team_view.html", roster=players)
 
 @app.route("/teams/roster/builder", methods=["GET", "POST"])
