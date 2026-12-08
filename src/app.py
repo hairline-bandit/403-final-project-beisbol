@@ -158,9 +158,6 @@ def team_roster_builder():
         search_term = request.form["search_term"] # player's name
         year = request.form["year"] # year they played
         position = request.form["position"] # position we're trying to put them in
-        print(search_term)
-        print(year)
-        print(position)
         team_name = request.form["team_name"]
         team_id = request.form["team_id"]
         mlb_id = None
