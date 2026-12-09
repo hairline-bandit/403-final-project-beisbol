@@ -195,7 +195,7 @@ def team_roster_search():
             return redirect(url_for("team_roster_search"))
         db = get_db()
         # try to find the team (only if they existed for the given year)
-        db.execute("SELECT team_id, name FROM team_reference WHERE team_id = %s OR name ILIKE %s AND (%s BETWEEN first_year AND last_year)", (team_id, f"%{team_id}%", int(year)))
+        db.execute("SELECT team_id, name FROM team_reference WHERE (team_id = %s OR name ILIKE %s) AND (%s BETWEEN first_year AND last_year)", (team_id, f"%{team_id}%", int(year)))
         res = db.fetchall()
         # oops, no result, redirect them back here
         if res is None or len(res) == 0:
@@ -345,7 +345,7 @@ def team_roster_simulator(source_team_id, year, source_team_name):
                 return redirect(url_for("team_roster_simulator", source_team_id=source_team_id, year=year, source_team_name=source_team_name))
             db = get_db()
             # check if team exists
-            db.execute("SELECT team_id, name FROM team_reference WHERE team_id = %s OR name ILIKE %s AND (%s BETWEEN first_year AND last_year)", (versus_search_term, f"%{versus_search_term}%", int(versus_year_term)))
+            db.execute("SELECT team_id, name FROM team_reference WHERE (team_id = %s OR name ILIKE %s) AND (%s BETWEEN first_year AND last_year)", (versus_search_term, f"%{versus_search_term}%", int(versus_year_term)))
             res = db.fetchall()
             if res is None or len(res) == 0:
                 flash("Team not found.")
