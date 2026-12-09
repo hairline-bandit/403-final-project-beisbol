@@ -349,7 +349,7 @@ def team_roster_simulator(source_team_id, year, source_team_name):
             res = db.fetchall()
             if res is None or len(res) == 0:
                 flash("Team not found.")
-                return redirect(url_for("team_roster_simulator", source_team_id=source_team_id, year=year))
+                return redirect(url_for("team_roster_simulator", source_team_id=source_team_id, year=year, source_team_name=source_team_name))
             versus_team_id = res[0][0]
             versus_team_name = res[0][1]
             # get player wars from versus team
