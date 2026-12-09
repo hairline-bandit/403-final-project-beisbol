@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>Team Search</title>
+    </head>
+    <body>
+        {% with messages = get_flashed_messages() %}
+            {% if messages %}
+                <ul class="flashes">{% for message in messages %}<li>{{ message }}</li>{% endfor %}</ul>
+            {% endif %}
+        {% endwith %}
+        {% if found == None %}
+            <div class="center-text">
+                <h1>Search for a team</h1>
+                <form method="post">
+                    <label>Team name or ID: <input type="text" id="team_search_term" name="team_search_term" required autocomplete="off"></label>
+                    <label>Year: <input type="text" id="year_search_term" name="year_search_term" required autocomplete="off"></label>
+                    <button type="submit">Submit</button>
+                </form>
+                <a href="{{ url_for('index') }}">Home</a>
+            </div>
+        {% else %}
+            {% for team_id in found %}
+                <p>{{ found[team_id][0] }} ({{ found[team_id][1] }}) <a href="{{ url_for('team_roster_view', team_id=team_id, year=found[team_id][1], team_name=found[team_id][0]) }}">View Roster</a></p>
+            {% endfor %}
+            <a href="{{ url_for('index') }}">Home</a>
+        {% endif %}
+    </body>
+    <style>
+        .center-text {
+            text-align:center;
+        }
+    </style>
+</html>

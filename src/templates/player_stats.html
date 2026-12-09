@@ -30,7 +30,11 @@
                 {% endfor %}
             </tbody>
         </table>
+        {% if "pa" in stats[0] %}
+            <a href="{{ url_for('player_stats_visualize', mlb_id=stats[0]['mlb_id'], statname='none', name_common=stats[0]['name_common']) }}">Visualize a stat vs league average</a>
+        {% endif %}
         <a href="{{ url_for('players_lookup') }}">Search for a different player</a>
+        <a href="{{ url_for('index') }}">Home</a>
     </body>
     <style>
         .center-text {

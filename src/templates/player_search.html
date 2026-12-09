@@ -18,11 +18,13 @@
                     <input type="text" id="search_term" name="search_term" required autocomplete="off">
                     <button type="submit">Search</button>
                 </form>
+                <a href="{{ url_for('index') }}">Home</a>
             </div>
         {% else %}
             {% for mlb_id in found %}
                 <p>{{ found[mlb_id] }}</p><a href="{{ url_for('player_stats_lookup', mlb_id=mlb_id) }}">View stats</a>
             {% endfor %}
+            <a href="{{ url_for('index') }}">Home</a>
         {% endif %}
     </body>
     <style>

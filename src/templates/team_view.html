@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>Team View</title>
+    </head>
+    <body>
+        {% with messages = get_flashed_messages() %}
+            {% if messages %}
+                <ul class="flashes">{% for message in messages %}<li>{{ message }}</li>{% endfor %}</ul>
+            {% endif %}
+        {% endwith %}
+        <h1>Roster for {{ team_name }} ({{ year }})</h1>
+        <p>Batters:</p>
+        {% for mlb_id in batters %}
+            <p>{{ batters[mlb_id] }} <a href="{{ url_for('player_stats_lookup', mlb_id=mlb_id) }}">View stats</a></p>
+        {% endfor %}
+        <p>Pitchers:</p>
+        {% for mlb_id in pitchers %}
+            <p>{{ pitchers[mlb_id] }} <a href="{{ url_for('player_stats_lookup', mlb_id=mlb_id) }}">View stats</a></p>
+        {% endfor %}
+        <a href="{{ url_for('index') }}">Home</a>
+        <a href="{{ url_for('team_roster_simulator', source_team_id=team_id, source_team_name=team_name, year=year) }}">Simulate against another team</a>
+    </body>
+    <style>
+        .center-text {
+            text-align:center;
+        }
+    </style>
+</html>

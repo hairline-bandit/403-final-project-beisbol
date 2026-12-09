@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>Stat Visualizer</title>
+    </head>
+    <body>
+        {% with messages = get_flashed_messages() %}
+            {% if messages %}
+                <ul class="flashes">{% for message in messages %}<li>{{ message }}</li>{% endfor %}</ul>
+            {% endif %}
+        {% endwith %}
+        {% if img == None %}
+            <h1>Select a stat to visualize for {{ name }}</h1>
+            <form method="post">
+                <select name="stat_name" id="stat_name">
+                    {% for i in all_stats %}
+                        <option value="{{ i }}">{{ i }}</option>
+                    {% endfor %}
+                </select>
+                <button type="submit">Submit</button>
+            </form>
+        {% else %}
+            <h1>Stat visualization</h1>
+            <img src="data:image/png;base64,{{ img }}" alt="Player vs. league average">
+        {% endif %}
+        <a href="{{ url_for('index') }}">Home</a>
+    </body>
+    <style>
+        .center-text {
+            text-align:center;
+        }
+    </style>
+</html>

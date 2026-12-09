@@ -1,10 +1,14 @@
 from flask import Flask, render_template, request, flash, redirect, url_for, Response, session, g
 import io
 from matplotlib.figure import Figure
+from matplotlib.ticker import MaxNLocator
 import pg8000
 import base64
 from dotenv import load_dotenv
 import os
+
+# IMPORTANT: CREATE A .env IN THE BASE DIRECTORY WITH THE CORRECT INFO INSIDE OF IT (look in .example.env) OR ELSE DB WILL NOT WORK
+# IMPORTANT: RUN pip install -r requirements.txt TO GET ALL NECESSARY 3rd PARTY LIBRARIES
 
 app = Flask(__name__)
 
@@ -46,11 +50,59 @@ def login_db():
 def get_db():
     return DB.cursor()
 
-def plot_stat(mlb_id, statname): # this method makes an image, base64 encodes it, and returns the ascii
+def plot_stat(mlb_id, statname, name): # this method makes an image, base64 encodes it, and returns the ascii
     # needs to get the stats for the given statname for the player with mlb_id per year they played
     # also needs to get the stats for average mlb player per corresponding year (get all other players and avg their stat)
     # plot these using matplotlib->Figure, create the image, base64 encode it, and return it
-    pass
+    db = get_db()
+    db.execute("""
+    WITH player_years AS 
+        (SELECT 
+            MIN(year_id) AS first_year, 
+            MAX(year_id) AS last_year 
+            FROM batting 
+            WHERE mlb_id = %s) 
+    SELECT year_id, AVG("""+statname+""")  
+    FROM batting 
+    WHERE batting.g > 0 
+    GROUP BY year_id 
+    HAVING 
+    year_id BETWEEN (SELECT first_year FROM player_years) AND (SELECT last_year FROM player_years) 
+    ORDER BY year_id ASC
+    """, (mlb_id,))
+    res_avg = db.fetchall()
+
+    db.execute("""
+    SELECT year_id, """+statname+""" FROM batting WHERE mlb_id = %s ORDER BY year_id ASC 
+    """, (mlb_id,))
+    res_player = db.fetchall()
+
+    avg_years = [row[0] for row in res_avg]
+    avg_stats = [row[1] for row in res_avg]
+    player_years = [row[0] for row in res_player]
+    player_stats = [row[1] for row in res_player]
+
+    fig = Figure(figsize=(8, 4.5))
+    ax = fig.subplots()
+
+    ax.plot(player_years, player_stats, marker="o", label=name)
+    ax.plot(avg_years, avg_stats, marker="s", linestyle="--", label="League average")
+
+    ax.set_title(f"{statname}: {name} vs. League average")
+    ax.set_xlabel("Year")
+    ax.set_ylabel(statname)
+
+    ax.xaxis.set_major_locator(MaxNLocator(integer=True))
+    ax.grid(True, alpha=0.3)
+    ax.legend()
+    fig.tight_layout()
+
+    buf = io.BytesIO()
+    fig.savefig(buf, format="png", dpi=100)
+
+    return base64.b64encode(buf.getbuffer()).decode("ascii")
+
+
 
 @app.route("/")
 def index():
@@ -102,51 +154,60 @@ def player_stats_lookup(mlb_id):
     # also include a link to visualize stats versus avg mlb player
     return render_template("player_stats.html", stats=stats)
 
-@app.route("/players/stats/compare/<mlb_id>+<year>")
-def player_stats_compare(mlb_id, year): # this method allows the user to find the most similar player for a given year or season
-    stats_original = {} # will include data same as above method (for most original player)
-    stats_similar = {} # same as other dict but for the similar player
-    return render_template("player_compare.html", stats_original=stats_original, stats_similar=stats_similar) # include link to view stats for career of similar player
-
-@app.route("/players/stats/visualize/<mlb_id>+<stat_name>", methods=["GET", "POST"])
-def player_stats_visualize(mlb_id, statname):
+@app.route("/players/stats/visualize/<mlb_id>+<statname>+<name_common>", methods=["GET", "POST"])
+def player_stats_visualize(mlb_id, statname, name_common):
     if request.method == "POST":
         stat_name = request.form["stat_name"]
-        return redirect(url_for("player_stats_visualize", mlb_id=mlb_id, statname=stat_name))
+        return redirect(url_for("player_stats_visualize", img=None, mlb_id=mlb_id, statname=stat_name, name_common=name_common))
     else:
         if statname == "none":
             # serve html page with the stat selection
-            return render_template("player_visualize.html", img=None, mlb_id=mlb_id, statname=None)
+            return render_template("player_visualize.html", img=None, mlb_id=mlb_id, statname=None, name_common=name_common, all_stats=ALL_STATS_BATTING_YEAR[4:])
         else:
             # serve html page with the graph
-            img = plot_stat(mlb_id, statname)
-            return render_template("player_visualize.html", img=img, mlb_id=mlb_id, statname=statname)
+            img = plot_stat(mlb_id, statname, name_common)
+            return render_template("player_visualize.html", img=img, mlb_id=mlb_id, statname=statname, name_common=name_common)
 
 @app.route("/teams/roster/search", methods=["GET", "POST"])
 def team_roster_search():
     if request.method == "POST":
         team_id = request.form["team_search_term"]
         year = request.form["year_search_term"]
-        found_team_id = None # the real team_id, None if not found for given year
-        # try to find the team for the given year
-        db = get_db()
-        db.execute("SELECT team_id, Name FROM team_reference WHERE Team_id = %s AND %s BETWEEN(First_Year, Last_Year); ", (team_id, year))
-        if found_team_id == None:
-            flash("Team not found, please check your search terms")
+        if not year.isdigit():
+            flash("Please enter a valid year.")
             return redirect(url_for("team_roster_search"))
-        return redirect(url_for("team_roster_view", team_id=found_team_id, year=year))
+        db = get_db()
+        db.execute("SELECT team_id, name FROM team_reference WHERE team_id = %s OR name ILIKE %s AND (%s BETWEEN first_year AND last_year)", (team_id, f"%{team_id}%", int(year)))
+        res = db.fetchall()
+        if res is None or len(res) == 0:
+            flash("No team found.")
+            return redirect(url_for("team_roster_search"))
+        out = {} # team_id: [team_name, year]
+        for i in res:
+            out[i[0]] = [i[1], int(year)]
+        return render_template("team_search.html", found=out)
     else:
-        return render_template("team_search.html")
+        return render_template("team_search.html", found=None)
 
-@app.route("/teams/roster/view/<team_id>+<year>")
-def team_roster_view(team_id, year):
-    players = {} # mlb_id:name
+@app.route("/teams/roster/view/<team_id>+<year>+<team_name>")
+def team_roster_view(team_id, year, team_name):
+    batters = {} # mlb_id:name
+    pitchers = {} # mlb_id:name
     # find all the players on that team for the given year
     # include link to simulate against a different team (using only the 9 highest war from the team in the year (the best players))
     db = get_db()
-    db.execute("Select b.name_common, b.mlb_ID, p.name_common, p.mlb_ID, t.Team_ID FROM teamsref t JOIN batters b ON t.Team_ID = b.team_ID" \
-    "JOIN pitchers p ON t.Team_ID = b.team_ID WHERE t.Team_ID = %s AND %s BETWEEN(First_Year, Last_Year)", (team_id, year))
-    return render_template("team_view.html", roster=players)
+    db.execute("SELECT b.name_common, b.mlb_id FROM team_reference t INNER JOIN batting b ON t.team_id = b.team_id WHERE t.team_id = %s AND b.year_id = %s", (team_id, int(year)))
+    res_batters = db.fetchall()
+    db.execute("SELECT p.name_common, p.mlb_id FROM team_reference t INNER JOIN pitching p on t.team_id = p.team_id WHERE t.team_id = %s AND p.year_id = %s", (team_id, int(year)))
+    res_pitchers = db.fetchall()
+    if res_batters is None or len(res_batters) == 0 or res_pitchers is None or len(res_pitchers) == 0:
+        flash("No players found (means the query is wrong).")
+        return redirect(url_for("team_roster_search"))
+    for i in res_batters:
+        batters[i[1]] = i[0]
+    for i in res_pitchers:
+        pitchers[i[1]] = i[0]
+    return render_template("team_view.html", batters=batters, pitchers=pitchers, team_name=team_name, year=year, team_id=team_id)
 
 @app.route("/teams/roster/builder", methods=["GET", "POST"])
 def team_roster_builder():
@@ -199,7 +260,77 @@ def team_builder_clear():
     flash("Successfully cleared")
     return redirect(url_for("team_roster_builder"))
 
-# TODO: SUM skeleton method for simulating teams playing eachother (works for either custom roster or 2 real teams)
+@app.route("/teams/roster/simulate/<source_team_id>+<year>+<source_team_name>", methods=["GET", "POST"])
+def team_roster_simulator(source_team_id, year, source_team_name):
+    if request.method == "POST":
+        versus_search_term = request.form["versus_search_term"]
+        versus_year_term = request.form["versus_year_term"]
+        versus_team_id = None
+        versus_team_name = None
+        sum_war_versus = 0
+        sum_war_source = 0
+        if versus_search_term.lower() == "custom":
+            if session["roster_builder"] == None or any([session["roster_builder"][i] == None for i in session["roster_builder"]]):
+                flash("Your custom team is not yet built, do that first.")
+                return redirect(url_for("team_roster_builder"))
+            db = get_db()
+            versus_team_id = session["roster_builder"]["team_vals"][1]
+            versus_team_name = session["roster_builder"]["team_vals"][0]
+            versus_year_term = 2026
+            for pos in session["roster_builder"]:
+                if pos != "team_vals":
+                    curr_id = session["roster_builder"][pos][0]
+                    curr_year = session["roster_builder"][pos][2]
+                    if pos != "P":
+                        db.execute("SELECT war FROM batting WHERE mlb_id = %s AND year_id = %s", (curr_id, int(curr_year)))
+                        res = db.fetchall()
+                        sum_war_versus += res[0][0]
+                    else:
+                        db.execute("SELECT war FROM pitching WHERE mlb_id = %s AND year_id = %s", (curr_id, int(curr_year)))
+                        res = db.fetchall()
+                        sum_war_versus += res[0][0]
+        else:
+            if not versus_year_term.isdigit():
+                flash("Please enter a valid year.")
+                return redirect(url_for("team_roster_simulator", source_team_id=source_team_id, year=year, source_team_name=source_team_name))
+            db = get_db()
+            # check if team exists
+            db.execute("SELECT team_id, name FROM team_reference WHERE team_id = %s OR name ILIKE %s AND (%s BETWEEN first_year AND last_year)", (versus_search_term, f"%{versus_search_term}%", int(versus_year_term)))
+            res = db.fetchall()
+            if res is None or len(res) == 0:
+                flash("Team not found.")
+                return redirect(url_for("team_roster_simulator", source_team_id=source_team_id, year=year))
+            versus_team_id = res[0][0]
+            versus_team_name = res[0][1]
+            # get player wars from versus team
+            db.execute("SELECT b.war FROM team_reference t INNER JOIN batting b ON t.team_id = b.team_id WHERE b.year_id = %s AND t.team_id = %s ORDER BY b.war DESC", (int(versus_year_term), versus_team_id))
+            res_batters = db.fetchall()
+            res_batters = res_batters[:9]
+            sum_war_versus_bat = sum([row[0] for row in res_batters])
+            db.execute("SELECT p.war FROM team_reference t INNER JOIN pitching p ON t.team_id = p.team_id WHERE p.year_id = %s AND t.team_id = %s ORDER BY p.war DESC", (int(versus_year_term), versus_team_id))
+            res_pitchers = db.fetchall()
+            res_pitchers = res_pitchers[0]
+            sum_war_versus_pitch = res_pitchers[0]
+            sum_war_versus = sum_war_versus_bat + sum_war_versus_pitch
+
+        db=get_db()
+        # get player wars from source team
+        db.execute("SELECT b.war FROM team_reference t INNER JOIN batting b ON t.team_id = b.team_id WHERE b.year_id = %s AND t.team_id = %s ORDER BY b.war DESC", (int(year), source_team_id))
+        res_batters = db.fetchall()
+        res_batters = res_batters[:9]
+        sum_war_source_bat = sum([row[0] for row in res_batters])
+        db.execute("SELECT p.war FROM team_reference t INNER JOIN pitching p ON t.team_id = p.team_id WHERE p.year_id = %s AND t.team_id = %s ORDER BY p.war DESC", (int(year), source_team_id))
+        res_pitchers = db.fetchall()
+        res_pitchers = res_pitchers[0]
+        sum_war_source_pitch = res_pitchers[0]
+        sum_war_source = sum_war_source_bat + sum_war_source_pitch
+
+        source_info = {source_team_id: [source_team_name, year]}
+        versus_info = {versus_team_id: [versus_team_name, versus_year_term]}
+        return render_template("team_simulator.html", source_info=source_info, versus_info=versus_info, winner="source" if sum_war_source >= sum_war_versus else "versus", source_id=source_team_id, versus_id=versus_team_id)
+    else:
+        source_info = {source_team_id: [source_team_name, year]}
+        return render_template("team_simulator.html", source_info=source_info, versus_info=None, winner=None, source_id=source_team_id, versus_id=None)
 
 
 if __name__ == "__main__":
