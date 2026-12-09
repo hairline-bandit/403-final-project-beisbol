@@ -22,7 +22,7 @@
             </div>
         {% else %}
             {% for mlb_id in found %}
-                <p>{{ found[mlb_id] }}</p><a href="{{ url_for('player_stats_lookup', mlb_id=mlb_id) }}">View stats</a>
+                <p>{{ found[mlb_id] }}<a href="{{ url_for('player_stats_lookup', mlb_id=mlb_id) }}">View stats</a></p>
             {% endfor %}
             <a href="{{ url_for('index') }}">Home</a>
         {% endif %}
